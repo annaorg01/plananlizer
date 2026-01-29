@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Urban Planning Compliance Engine - מנגנון בדיקת התאמה תכנונית</title>
+    
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.0/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Hebrew', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        #app {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        /* Main Container */
+        .container {
+            display: flex;
+            flex: 1;
+            gap: 0;
+            overflow: hidden;
+        }
+        
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            background: white;
+            overflow-y: auto;
+            border-left: 1px solid #ddd;
+            box-shadow: -2px 0 8px rgba(0,0,0,0.1);
+        }
+        
+        .sidebar-section {
+            padding: 20px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .sidebar-section h3 {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 15px;
+            color: #1e3c72;
+        }
+        
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 2px solid #e0e0e0;
+            margin-bottom: 20px;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            color: #666;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+        }
+        
+        .tab.active {
+            color: #2a5298;
+            border-bottom-color: #2a5298;
+        }
+        
+        .tab:hover {
+            background: #f5f5f5;
+        }
+        
+        /* Filters */
+        .filter-group {
+            margin-bottom: 15px;
+        }
+        
+        .filter-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #555;
+        }
+        
+        .filter-group select,
+        .filter-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        
+        .filter-group select:focus,
+        .filter-group input:focus {
+            outline: none;
+            border-color: #2a5298;
+            box-shadow: 0 0 0 3px rgba(42, 82, 152, 0.1);
+        }
+        
+        /* Results Table */
+        .results-table {
+            font-size: 12px;
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .results-table thead {
+            background: #f9f9f9;
+        }
+        
+        .results-table th {
+            padding: 10px;
+            text-align: right;
+            font-weight: 600;
+            color: #333;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .results-table td {
+            padding: 10px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .results-table tbody tr:hover {
+            background: #f9f9f9;
+        }
+        
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .severity-high {
+            background: #ffebee;
+            color: #c62828;
+        }
+        
+        .severity-medium {
+            background: #fff3e0;
+            color: #e65100;
+        }
+        
+        .severity-low {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        
+        /* Map */
+        .map-container {
+            flex: 1;
+            background: #e0e0e0;
+            position: relative;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .map-legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            z-index: 1000;
+            font-size: 12px;
+        }
+        
+        .map-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        
+        .map-legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid #333;
+        }
+        
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .stat-card.high {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        .stat-card.medium {
+            background: linear-gradient(135deg, #ffa751 0%, #ffe259 100%);
+        }
+        
+        .stat-card.low {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+        
+        .stat-card .number {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+        
+        .stat-card .label {
+            font-size: 11px;
+            text-transform: uppercase;
+            opacity: 0.9;
+        }
+        
+        /* Buttons */
+        .btn {
+            display: inline-block;
+            padding: 10px 16px;
+            background: #2a5298;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            width: 100%;
+            text-align: center;
+            margin-top: 10px;
+        }
+        
+        .btn:hover {
+            background: #1e3c72;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(42, 82, 152, 0.3);
+        }
+        
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #2a5298;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Responsiveness */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                max-height: 40vh;
+            }
+            
+            .map-container {
+                flex: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>🗺️ Urban Planning Compliance Engine</h1>
+            <p>Gap Analysis • Regulatory Extraction • Objection Tracking</p>
+        </div>
+        
+        <div class="container">
+            <!-- Sidebar -->
+            <div class="sidebar">
+                <div class="tabs">
+                    <div class="tab" :class="{ active: activeTab === 'gaps' }" @click="activeTab = 'gaps'">
+                        Gaps
+                    </div>
+                    <div class="tab" :class="{ active: activeTab === 'regulations' }" @click="activeTab = 'regulations'">
+                        Regulations
+                    </div>
+                    <div class="tab" :class="{ active: activeTab === 'summary' }" @click="activeTab = 'summary'">
+                        Summary
+                    </div>
+                </div>
+                
+                <!-- Gaps Tab -->
+                <div v-if="activeTab === 'gaps'">
+                    <div class="sidebar-section">
+                        <h3>Filters</h3>
+                        
+                        <div class="filter-group">
+                            <label>Severity</label>
+                            <select v-model="filters.severity" @change="applyFilters">
+                                <option value="">All Levels</option>
+                                <option value="HIGH">High</option>
+                                <option value="MEDIUM">Medium</option>
+                                <option value="LOW">Low</option>
+                            </select>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>Conflict Type</label>
+                            <select v-model="filters.conflict_type" @change="applyFilters">
+                                <option value="">All Types</option>
+                                <option value="LOSS">Loss of Rights</option>
+                                <option value="GAIN">Gain of Rights</option>
+                                <option value="CHANGE_USE">Use Change</option>
+                            </select>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>District</label>
+                            <input v-model="filters.subdistrict" @keyup="applyFilters" placeholder="Search..." />
+                        </div>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <h3>Statistics</h3>
+                        <div class="stats-grid">
+                            <div class="stat-card high">
+                                <div class="number">{{ gapStats.high }}</div>
+                                <div class="label">HIGH</div>
+                            </div>
+                            <div class="stat-card medium">
+                                <div class="number">{{ gapStats.medium }}</div>
+                                <div class="label">MEDIUM</div>
+                            </div>
+                            <div class="stat-card low">
+                                <div class="number">{{ gapStats.low }}</div>
+                                <div class="label">LOW</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="number">{{ gapStats.total }}</div>
+                                <div class="label">TOTAL GAPS</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <h3>Gap Results</h3>
+                        <div v-if="loading" class="loading">
+                            <div class="spinner"></div>
+                        </div>
+                        <table v-else class="results-table">
+                            <thead>
+                                <tr>
+                                    <th>Zone</th>
+                                    <th>Change</th>
+                                    <th>Severity</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="gap in filteredGaps.slice(0, 10)" :key="gap.gap_id">
+                                    <td>{{ gap.current_zoning }} → {{ gap.proposed_zoning }}</td>
+                                    <td>{{ gap.units_change > 0 ? '+' : '' }}{{ gap.units_change }}</td>
+                                    <td>
+                                        <span class="severity-badge" :class="'severity-' + gap.severity.toLowerCase()">
+                                            {{ gap.severity }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <button class="btn" @click="exportGapsCSV">📊 Export CSV</button>
+                        <button class="btn" @click="exportGapsGeoJSON">🗺️ Export GeoJSON</button>
+                    </div>
+                </div>
+                
+                <!-- Regulations Tab -->
+                <div v-if="activeTab === 'regulations'">
+                    <div class="sidebar-section">
+                        <h3>Filter by Zone</h3>
+                        <select v-model="regFilters.zone" @change="loadRegulations">
+                            <option value="">All Zones</option>
+                            <option value="MTL1">MTL1 - Raot</option>
+                            <option value="MTL4">MTL4 - New Residential</option>
+                            <option value="MTL5">MTL5 - New Residential</option>
+                            <option value="MTL8">MTL8 - Business Quarter</option>
+                        </select>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <h3>Regulations</h3>
+                        <div v-if="loading" class="loading">
+                            <div class="spinner"></div>
+                        </div>
+                        <table v-else class="results-table">
+                            <thead>
+                                <tr>
+                                    <th>Parameter</th>
+                                    <th>Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="reg in regulations.slice(0, 15)" :key="reg.rule_id">
+                                    <td>{{ reg.parameter }}</td>
+                                    <td><strong>{{ reg.value }} {{ reg.unit }}</strong></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <!-- Summary Tab -->
+                <div v-if="activeTab === 'summary'">
+                    <div class="sidebar-section">
+                        <h3>By District</h3>
+                        <div v-for="(stats, district) in summary" :key="district">
+                            <div style="margin-bottom: 15px; padding: 10px; background: #f5f5f5; border-radius: 4px;">
+                                <strong style="display: block; margin-bottom: 8px;">{{ district }}</strong>
+                                <small>
+                                    Gaps: {{ stats.total_gaps }} | 
+                                    Units Loss: {{ stats.total_units_loss }} | 
+                                    Units Gain: {{ stats.total_units_gain }}
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Map -->
+            <div class="map-container">
+                <div id="map"></div>
+                <div class="map-legend">
+                    <div class="map-legend-item">
+                        <div class="map-legend-color" style="background: #c62828;"></div>
+                        <span>HIGH Severity</span>
+                    </div>
+                    <div class="map-legend-item">
+                        <div class="map-legend-color" style="background: #e65100;"></div>
+                        <span>MEDIUM Severity</span>
+                    </div>
+                    <div class="map-legend-item">
+                        <div class="map-legend-color" style="background: #2e7d32;"></div>
+                        <span>LOW Severity</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const { createApp } = Vue;
+        
+        createApp({
+            data() {
+                return {
+                    activeTab: 'gaps',
+                    loading: false,
+                    gaps: [],
+                    filteredGaps: [],
+                    regulations: [],
+                    summary: {},
+                    map: null,
+                    gapsLayer: null,
+                    
+                    filters: {
+                        severity: '',
+                        conflict_type: '',
+                        subdistrict: '',
+                        limit: 100
+                    },
+                    
+                    regFilters: {
+                        zone: ''
+                    }
+                };
+            },
+            
+            computed: {
+                gapStats() {
+                    return {
+                        high: this.gaps.filter(g => g.severity === 'HIGH').length,
+                        medium: this.gaps.filter(g => g.severity === 'MEDIUM').length,
+                        low: this.gaps.filter(g => g.severity === 'LOW').length,
+                        total: this.gaps.length
+                    };
+                }
+            },
+            
+            methods: {
+                async loadGaps() {
+                    this.loading = true;
+                    try {
+                        const params = new URLSearchParams({
+                            limit: this.filters.limit,
+                            ...(this.filters.severity && { severity: this.filters.severity }),
+                            ...(this.filters.conflict_type && { conflict_type: this.filters.conflict_type }),
+                            ...(this.filters.subdistrict && { subdistrict: this.filters.subdistrict })
+                        });
+                        
+                        const response = await axios.get(`/api/gaps?${params}`);
+                        this.gaps = response.data.gaps || [];
+                        this.filteredGaps = this.gaps;
+                        
+                        this.renderMap();
+                    } catch (error) {
+                        console.error('Error loading gaps:', error);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                async loadRegulations() {
+                    this.loading = true;
+                    try {
+                        const params = this.regFilters.zone ? `/${this.regFilters.zone}` : '';
+                        const response = await axios.get(`/api/regulations${params}`);
+                        this.regulations = response.data.rules || response.data.parameters || [];
+                    } catch (error) {
+                        console.error('Error loading regulations:', error);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                async loadSummary() {
+                    try {
+                        const response = await axios.get('/api/gaps/summary/by-district');
+                        this.summary = response.data;
+                    } catch (error) {
+                        console.error('Error loading summary:', error);
+                    }
+                },
+                
+                applyFilters() {
+                    this.loadGaps();
+                },
+                
+                renderMap() {
+                    if (!this.map) {
+                        this.map = L.map('map').setView([31.943, 35.199], 13);
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                            attribution: '© OpenStreetMap contributors',
+                            maxZoom: 19
+                        }).addTo(this.map);
+                    }
+                    
+                    if (this.gapsLayer) {
+                        this.map.removeLayer(this.gapsLayer);
+                    }
+                    
+                    const features = this.gaps.map(gap => ({
+                        type: 'Feature',
+                        geometry: gap.geometry,
+                        properties: gap
+                    }));
+                    
+                    const geoJson = {
+                        type: 'FeatureCollection',
+                        features: features
+                    };
+                    
+                    this.gapsLayer = L.geoJSON(geoJson, {
+                        style: (feature) => {
+                            const severityColors = {
+                                'HIGH': '#c62828',
+                                'MEDIUM': '#e65100',
+                                'LOW': '#2e7d32'
+                            };
+                            
+                            return {
+                                fillColor: severityColors[feature.properties.severity] || '#666',
+                                weight: 2,
+                                opacity: 0.8,
+                                color: '#333',
+                                fillOpacity: 0.6
+                            };
+                        },
+                        onEachFeature: (feature, layer) => {
+                            const props = feature.properties;
+                            layer.bindPopup(`
+                                <strong>${props.location_name}</strong><br>
+                                Current: ${props.current_zoning}<br>
+                                Proposed: ${props.proposed_zoning}<br>
+                                Change: ${props.units_change > 0 ? '+' : ''}${props.units_change} units<br>
+                                Severity: ${props.severity}
+                            `);
+                        }
+                    }).addTo(this.map);
+                },
+                
+                exportGapsCSV() {
+                    window.location.href = '/api/gaps/export/csv';
+                },
+                
+                exportGapsGeoJSON() {
+                    window.location.href = '/api/gaps/export/geojson';
+                }
+            },
+            
+            mounted() {
+                this.loadGaps();
+                this.loadRegulations();
+                this.loadSummary();
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
